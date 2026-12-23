@@ -19,7 +19,10 @@
 //! series is therefore the entry N-1 sequels further
 //! ([`AnilistClient::season_entry`]), with its own cover.
 
-#![cfg_attr(not(test), warn(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
+#![cfg_attr(
+    not(test),
+    warn(clippy::unwrap_used, clippy::expect_used, clippy::panic)
+)]
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -27,8 +30,9 @@ use std::time::Duration;
 use async_trait::async_trait;
 use lisek_plugin_api::cache::Cache;
 use lisek_plugin_api::{
-    MediaKind, MetadataProvider, MovieQuery, ProviderCandidate, ProviderEpisode, ProviderError, ProviderImage,
-    ProviderMatch, ProviderSeason, ProviderSeasonDetails, SeriesQuery, extended, lenient, net, normalize_query_title,
+    MediaKind, MetadataProvider, MovieQuery, ProviderCandidate, ProviderEpisode, ProviderError,
+    ProviderImage, ProviderMatch, ProviderSeason, ProviderSeasonDetails, SeriesQuery, extended,
+    lenient, net, normalize_query_title,
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -290,14 +294,19 @@ impl AnilistMedia {
 
     /// The entry that follows: a season before a film, the earlier first.
     fn sequel(&self) -> Option<&RawRelated> {
-        self.related("SEQUEL").min_by_key(|n| (!n.is_season(), n.year().unwrap_or(i32::MAX), n.id))
+        self.related("SEQUEL")
+            .min_by_key(|n| (!n.is_season(), n.year().unwrap_or(i32::MAX), n.id))
     }
 
     fn as_season(&self, number: i32, language: &str) -> ProviderSeason {
         ProviderSeason {
             number,
             name: Some(self.title_for(language)).filter(|t| !t.is_empty()),
-            overview: self.description.as_deref().map(plain_description).filter(|d| !d.is_empty()),
+            overview: self
+                .description
+                .as_deref()
+                .map(plain_description)
+                .filter(|d| !d.is_empty()),
             poster_url: self.poster(),
             episode_count: self.episodes.filter(|n| *n > 0),
             air_year: self.start_date.year,
@@ -317,23 +326,50 @@ impl AnilistMedia {
                 "title": n.title.as_ref().map(|t| json!({ "english": t.english, "romaji": t.romaji, "native": t.native })),
             }))
             .collect::<Vec<_>>()));
-        extended::attach(fields, "titles", json!({
-            "english": self.title.english, "romaji": self.title.romaji, "native": self.title.native, "synonyms": self.synonyms,
-        }));
+        extended::attach(
+            fields,
+            "titles",
+            json!({
+                "english": self.title.english, "romaji": self.title.romaji, "native": self.title.native, "synonyms": self.synonyms,
+            }),
+        );
         extended::attach(fields, "videos", rest("trailer"));
         extended::attach(fields, "external_links", rest("externalLinks"));
-        extended::attach(fields, "characters", rest("characters").get("edges").cloned().unwrap_or_default());
-        extended::attach(fields, "staff", rest("staff").get("edges").cloned().unwrap_or_default());
-        extended::attach(fields, "recommendations", rest("recommendations").get("nodes").cloned().unwrap_or_default());
+        extended::attach(
+            fields,
+            "characters",
+            rest("characters").get("edges").cloned().unwrap_or_default(),
+        );
+        extended::attach(
+            fields,
+            "staff",
+            rest("staff").get("edges").cloned().unwrap_or_default(),
+        );
+        extended::attach(
+            fields,
+            "recommendations",
+            rest("recommendations")
+                .get("nodes")
+                .cloned()
+                .unwrap_or_default(),
+        );
         extended::attach(fields, "streaming_episodes", rest("streamingEpisodes"));
-        extended::attach(fields, "airing", json!({
-            "status": rest("status"), "season": rest("season"), "season_year": rest("seasonYear"),
-            "episodes": self.episodes, "next": rest("nextAiringEpisode"),
-        }));
-        extended::attach(fields, "facts", json!({
-            "source": rest("source"), "popularity": rest("popularity"), "favourites": rest("favourites"),
-            "hashtag": rest("hashtag"), "site_url": rest("siteUrl"), "country": self.country_of_origin, "format": self.format,
-        }));
+        extended::attach(
+            fields,
+            "airing",
+            json!({
+                "status": rest("status"), "season": rest("season"), "season_year": rest("seasonYear"),
+                "episodes": self.episodes, "next": rest("nextAiringEpisode"),
+            }),
+        );
+        extended::attach(
+            fields,
+            "facts",
+            json!({
+                "source": rest("source"), "popularity": rest("popularity"), "favourites": rest("favourites"),
+                "hashtag": rest("hashtag"), "site_url": rest("siteUrl"), "country": self.country_of_origin, "format": self.format,
+            }),
+        );
     }
 
     fn all_titles(&self) -> impl Iterator<Item = &str> {
@@ -497,7 +533,9 @@ impl AnilistClient {
                 // There is no key to refuse: AniList answers 403 while the
                 // API is switched off.
                 Err(ProviderError::Unauthorized) => {
-                    return Err(ProviderError::Request(format!("AniList refused the request ({status})")));
+                    return Err(ProviderError::Request(format!(
+                        "AniList refused the request ({status})"
+                    )));
                 }
                 Err(err) => return Err(err),
             }
@@ -554,8 +592,9 @@ impl AnilistClient {
         if let Some(kept) = self.entries.get(&key) {
             return Ok(Some(kept));
         }
-        let query =
-            format!("query ($id: Int) {{ Media(id: $id, type: ANIME) {{ {MEDIA_FIELDS} {DETAIL_FIELDS} }} }}");
+        let query = format!(
+            "query ($id: Int) {{ Media(id: $id, type: ANIME) {{ {MEDIA_FIELDS} {DETAIL_FIELDS} }} }}"
+        );
         let data: Option<MediaData> = self.query(&query, serde_json::json!({ "id": id })).await?;
         let found = data.and_then(|d| d.media).map(Arc::new);
         if let Some(found) = &found {
@@ -570,7 +609,11 @@ impl AnilistClient {
     /// a season ("Part 2"). `None`: AniList has no such season, or `id` is
     /// itself a later season (it has a prequel), where counting from it
     /// would give every season a wrong cover.
-    pub async fn season_entry(&self, id: u64, season: i32) -> Result<Option<Arc<AnilistMedia>>, ProviderError> {
+    pub async fn season_entry(
+        &self,
+        id: u64,
+        season: i32,
+    ) -> Result<Option<Arc<AnilistMedia>>, ProviderError> {
         if season < 1 {
             return Ok(None);
         }
@@ -583,7 +626,10 @@ impl AnilistClient {
         let mut seen = vec![id];
         let mut number = 1;
         while number < season {
-            let Some(next) = entry.sequel().filter(|n| !seen.contains(&n.id) && seen.len() <= MAX_SEQUELS) else {
+            let Some(next) = entry
+                .sequel()
+                .filter(|n| !seen.contains(&n.id) && seen.len() <= MAX_SEQUELS)
+            else {
                 return Ok(None);
             };
             let counts = next.is_season() && !next.title.as_ref().is_some_and(is_second_half);
@@ -610,7 +656,9 @@ impl AnilistProvider {
     }
 
     pub fn with_base_url(base_url: impl Into<String>) -> Self {
-        Self { client: AnilistClient::with_base_url(base_url) }
+        Self {
+            client: AnilistClient::with_base_url(base_url),
+        }
     }
 
     async fn find(
@@ -645,7 +693,8 @@ impl MetadataProvider for AnilistProvider {
         query: &MovieQuery<'_>,
         lang: &str,
     ) -> Result<Option<ProviderMatch>, ProviderError> {
-        self.find(MediaKind::Movie, query.title, query.year, lang).await
+        self.find(MediaKind::Movie, query.title, query.year, lang)
+            .await
     }
 
     async fn find_series(
@@ -695,7 +744,12 @@ impl MetadataProvider for AnilistProvider {
         Ok(self.client.media(id).await?.map(|m| m.to_match(true, lang)))
     }
 
-    async fn season_episodes(&self, _: &str, _: i32, _: &str) -> Result<Vec<ProviderEpisode>, ProviderError> {
+    async fn season_episodes(
+        &self,
+        _: &str,
+        _: i32,
+        _: &str,
+    ) -> Result<Vec<ProviderEpisode>, ProviderError> {
         // AniList knows how many episodes there are, not what they are.
         Ok(Vec::new())
     }
@@ -710,7 +764,10 @@ impl MetadataProvider for AnilistProvider {
             return Ok(ProviderSeasonDetails::default());
         };
         let entry = self.client.season_entry(id, season).await?;
-        Ok(ProviderSeasonDetails { season: entry.map(|e| e.as_season(season, lang)), episodes: Vec::new() })
+        Ok(ProviderSeasonDetails {
+            season: entry.map(|e| e.as_season(season, lang)),
+            episodes: Vec::new(),
+        })
     }
 
     /// The one cover AniList has of a season.
@@ -724,7 +781,10 @@ impl MetadataProvider for AnilistProvider {
         Ok(details
             .season
             .and_then(|s| s.poster_url)
-            .map(|url| ProviderImage { url, ..ProviderImage::default() })
+            .map(|url| ProviderImage {
+                url,
+                ..ProviderImage::default()
+            })
             .into_iter()
             .collect())
     }
@@ -747,7 +807,9 @@ impl MetadataProvider for AnilistProvider {
 
     async fn check(&self) -> Result<(), ProviderError> {
         // Cowboy Bebop.
-        self.client.query::<Value>("query { Media(id: 1, type: ANIME) { id } }", json!({})).await?;
+        self.client
+            .query::<Value>("query { Media(id: 1, type: ANIME) { id } }", json!({}))
+            .await?;
         Ok(())
     }
 }
@@ -922,7 +984,13 @@ mod tests {
     }
 
     /// Relation shape: <https://docs.anilist.co/reference/object/mediaconnection>.
-    fn entry(id: u64, format: &str, title: &str, year: i32, relations: &[(&str, u64, &str, &str, i32)]) -> serde_json::Value {
+    fn entry(
+        id: u64,
+        format: &str,
+        title: &str,
+        year: i32,
+        relations: &[(&str, u64, &str, &str, i32)],
+    ) -> serde_json::Value {
         let edges: Vec<_> = relations
             .iter()
             .map(|(relation, id, format, title, year)| json!({ "relationType": relation, "node": {
@@ -937,8 +1005,12 @@ mod tests {
         let server = MockServer::start().await;
         for entry in entries {
             Mock::given(method("POST"))
-                .and(body_partial_json(json!({ "variables": { "id": entry["id"] } })))
-                .respond_with(ResponseTemplate::new(200).set_body_json(json!({ "data": { "Media": entry } })))
+                .and(body_partial_json(
+                    json!({ "variables": { "id": entry["id"] } }),
+                ))
+                .respond_with(
+                    ResponseTemplate::new(200).set_body_json(json!({ "data": { "Media": entry } })),
+                )
                 .expect(0..=1)
                 .mount(&server)
                 .await;
@@ -949,47 +1021,129 @@ mod tests {
     #[tokio::test]
     async fn every_season_of_an_anime_is_the_next_entry_with_its_own_cover() {
         let server = serving(vec![
-            entry(1, "TV", "Titan", 2013, &[("SEQUEL", 2, "TV", "Titan Season 2", 2017), ("SEQUEL", 9, "OVA", "Titan OVA", 2014)]),
+            entry(
+                1,
+                "TV",
+                "Titan",
+                2013,
+                &[
+                    ("SEQUEL", 2, "TV", "Titan Season 2", 2017),
+                    ("SEQUEL", 9, "OVA", "Titan OVA", 2014),
+                ],
+            ),
             // A film between the seasons, and a season in two halves.
-            entry(2, "TV", "Titan Season 2", 2017, &[("PREQUEL", 1, "TV", "Titan", 2013), ("SEQUEL", 3, "MOVIE", "Titan Film", 2018)]),
-            entry(3, "MOVIE", "Titan Film", 2018, &[("SEQUEL", 4, "TV", "Titan Season 3", 2019)]),
-            entry(4, "TV", "Titan Season 3", 2019, &[("SEQUEL", 5, "TV", "Titan Season 3 Part 2", 2019)]),
-            entry(5, "TV", "Titan Season 3 Part 2", 2019, &[("SEQUEL", 6, "TV", "Titan Final Season", 2020)]),
-            entry(6, "TV", "Titan Final Season", 2020, &[("SEQUEL", 1, "TV", "a circle", 2013)]),
+            entry(
+                2,
+                "TV",
+                "Titan Season 2",
+                2017,
+                &[
+                    ("PREQUEL", 1, "TV", "Titan", 2013),
+                    ("SEQUEL", 3, "MOVIE", "Titan Film", 2018),
+                ],
+            ),
+            entry(
+                3,
+                "MOVIE",
+                "Titan Film",
+                2018,
+                &[("SEQUEL", 4, "TV", "Titan Season 3", 2019)],
+            ),
+            entry(
+                4,
+                "TV",
+                "Titan Season 3",
+                2019,
+                &[("SEQUEL", 5, "TV", "Titan Season 3 Part 2", 2019)],
+            ),
+            entry(
+                5,
+                "TV",
+                "Titan Season 3 Part 2",
+                2019,
+                &[("SEQUEL", 6, "TV", "Titan Final Season", 2020)],
+            ),
+            entry(
+                6,
+                "TV",
+                "Titan Final Season",
+                2020,
+                &[("SEQUEL", 1, "TV", "a circle", 2013)],
+            ),
         ])
         .await;
         let provider = AnilistProvider::with_base_url(server.uri());
         for (season, id) in [(1, 1), (2, 2), (3, 4), (4, 6)] {
-            let found = provider.season_details("1", season, "pl").await.unwrap().season.unwrap();
-            assert_eq!((found.number, found.poster_url.unwrap()), (season, format!("https://img/{id}.jpg")));
+            let found = provider
+                .season_details("1", season, "pl")
+                .await
+                .unwrap()
+                .season
+                .unwrap();
+            assert_eq!(
+                (found.number, found.poster_url.unwrap()),
+                (season, format!("https://img/{id}.jpg"))
+            );
         }
         for season in [0, 5] {
-            assert_eq!(provider.season_details("1", season, "pl").await.unwrap().season, None);
+            assert_eq!(
+                provider
+                    .season_details("1", season, "pl")
+                    .await
+                    .unwrap()
+                    .season,
+                None
+            );
         }
         // Matched to a later season: nothing to count from.
-        assert_eq!(provider.season_details("2", 1, "pl").await.unwrap().season, None);
+        assert_eq!(
+            provider.season_details("2", 1, "pl").await.unwrap().season,
+            None
+        );
     }
 
     #[tokio::test]
     async fn the_extra_data_comes_with_the_match_and_the_original_language_is_known() {
-        let server = serving(vec![entry(1, "TV", "Titan", 2013, &[("SEQUEL", 2, "TV", "Titan 2", 2017)])]).await;
+        let server = serving(vec![entry(
+            1,
+            "TV",
+            "Titan",
+            2013,
+            &[("SEQUEL", 2, "TV", "Titan 2", 2017)],
+        )])
+        .await;
         let provider = AnilistProvider::with_base_url(server.uri());
-        let mut found = provider.lookup(MediaKind::Series, "1", "pl").await.unwrap().unwrap();
+        let mut found = provider
+            .lookup(MediaKind::Series, "1", "pl")
+            .await
+            .unwrap()
+            .unwrap();
         assert_eq!(found.fields["original_language"], "ja");
-        let extra: std::collections::BTreeMap<_, _> = extended::take(&mut found.fields).into_iter().collect();
+        let extra: std::collections::BTreeMap<_, _> =
+            extended::take(&mut found.fields).into_iter().collect();
         assert_eq!(extra["relations"][0]["anilist_id"], 2);
         assert_eq!(extra["videos"]["id"], "abc");
-        assert!(!extra.contains_key("characters"), "nothing there, nothing kept");
+        assert!(
+            !extra.contains_key("characters"),
+            "nothing there, nothing kept"
+        );
         let known: Vec<_> = provider.capabilities().iter().map(|c| c.kind).collect();
         assert!(extra.keys().all(|k| known.contains(&k.as_str())));
     }
 
     #[test]
     fn second_halves_are_recognised() {
-        let title = |t: &str| RawTitle { english: Some(t.into()), ..RawTitle::default() };
+        let title = |t: &str| RawTitle {
+            english: Some(t.into()),
+            ..RawTitle::default()
+        };
         assert!(is_second_half(&title("Attack on Titan Season 3 Part 2")));
         assert!(is_second_half(&title("SPY x FAMILY Cour 2")));
-        assert!(!is_second_half(&title("Season 2")) && !is_second_half(&title("Part 1")) && !is_second_half(&title("Titan")));
+        assert!(
+            !is_second_half(&title("Season 2"))
+                && !is_second_half(&title("Part 1"))
+                && !is_second_half(&title("Titan"))
+        );
     }
 
     #[test]
